@@ -4,9 +4,10 @@
 // @author       Humdinger
 // @description  Adds thumbs up/down icons to the torrent rows to allow for managing ignored torrents
 // @match        https://www.myanonamouse.net/tor/browse.php*
+// @match        https://www.myanonamouse.net/tor/search.php*
 // @match        https://www.myanonamouse.net/t/*
 // @match        https://www.myanonamouse.net/tor/requests2.php*
-// @version      0.6.0
+// @version      0.7.3
 // @icon https://cdn.myanonamouse.net/imagebucket/204586/MouseyIcon.png
 // @homepage     https://www.myanonamouse.net
 // @license      MIT
@@ -233,6 +234,59 @@
     };
     colorInputDiv.appendChild(colorInputTooltip);
     document.getElementById("myBGColorInput").insertAdjacentElement("afterend", colorInputDiv);
+  }
+
+// Check if it's on the torrent search page
+// This works very much like the browse page: the same ignore list is shared,
+// thumbs up/down icons are added to each result row, ignored torrents can be
+// removed/colored, and the Show/Hide toggle + color picker live in a new
+// "Ignored" item added to the left search menu (below "Advanced").
+  if (window.location.href.includes("/tor/search.php")) {
+    var ignoredSearch = 0; // count of torrents removed (hidden) on the search page
+    var ignoredOnPage = 0; // count of ignored torrents present on the current page (shown or hidden)
+    var hideIgnoredSearch = GM_getValue("GM_HideIgnoredTorrents", false);
+    var searchBG = GM_getValue("GM_IgnoredBG", "#220"); // shared with the browse page
+    var searchSpan; // count span, populated once the results header is found
+
+    // The search results (table.newTorTable) live inside div#ssr and are replaced
+    // when sorting or paging. Observe #ssr and reprocess whenever a new table arrives.
+    const searchObservable = document.querySelector('div#ssr');
+    if (searchObservable) {
+      const searchObserver = new MutationObserver((mutationsList, observer) => {
+        for (let mutation of mutationsList) {
+          if (Array.from(mutation.addedNodes).some(node => node.classList && node.classList.contains('newTorTable'))) {
+            ignoredSearch = 0;
+            if (searchSpan) searchSpan.textContent = '';
+            addSearchRemoveButtons();
+            // A new results load may have re-rendered the tab menu / mass actions;
+            // re-add ours if they went away (both calls are idempotent).
+            addSearchMenuTab();
+            addSearchMassActionButtons();
+          }
+        }
+      });
+      searchObserver.observe(searchObservable, { childList: true });
+    }
+
+    // Add a count span next to the results header
+    searchSpan = document.createElement("span");
+    searchSpan.textContent = "";
+    searchSpan.style.fontSize = "18px";
+    searchSpan.id = "ignoringSearchSpan";
+    let searchHeader = document.querySelector('#ssr h1');
+    if (searchHeader) searchHeader.appendChild(searchSpan);
+
+    // The left search menu and the mass actions container are built/populated by
+    // the site's own scripts, sometimes after this userscript runs (AJAX). Wait
+    // for each to exist before injecting, rather than assuming they're present.
+    // Both injectors are idempotent, so this is safe to retry.
+    waitForElement('#torSearch ul[role="tablist"]', addSearchMenuTab, 20000);
+    waitForElement('div#massActions', addSearchMassActionButtons, 20000);
+
+    // Process the initial, server-rendered results table if one is already present
+    if (document.querySelector("table.newTorTable")) {
+      addSearchRemoveButtons();
+    }
   }
 
   if (window.location.href.includes("/t/")) {
@@ -519,6 +573,315 @@
     massActionsDiv.appendChild(document.createTextNode(" "));
     massActionsDiv.appendChild(unIgnoreAllRequestsButton);
     massActionsDiv.appendChild(document.createElement("br"));
+  }
+
+  // ========== SEARCH-SPECIFIC FUNCTIONS ==========
+
+  // Waits for an element matching `selector` to exist, then calls `callback`
+  // with it. Fires immediately if it already exists; otherwise watches the DOM
+  // (the site builds the search menu / results via AJAX, so the elements we hook
+  // into may not be present when this userscript first runs). Gives up after
+  // `timeoutMs` so the observer doesn't run forever.
+  function waitForElement(selector, callback, timeoutMs) {
+    let existing = document.querySelector(selector);
+    if (existing) {
+      callback(existing);
+      return;
+    }
+    let observer = new MutationObserver(() => {
+      let el = document.querySelector(selector);
+      if (el) {
+        observer.disconnect();
+        callback(el);
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    if (timeoutMs) {
+      setTimeout(() => observer.disconnect(), timeoutMs);
+    }
+  }
+
+  // Adds a new "Ignored" tab to the left search menu (#torSearch), placed after
+  // the "Advanced" tab, containing the Show/Hide toggle and the background color
+  // picker. The search menu is a jQuery UI tabs widget, but it was initialized
+  // before our tab existed, so we drive activation of our tab/panel manually.
+  function addSearchMenuTab() {
+    let tabsContainer = document.querySelector('#torSearch');
+    let tabList = tabsContainer ? tabsContainer.querySelector('ul[role="tablist"]') : null;
+    if (!tabsContainer || !tabList) {
+      if (DEBUG > 0) console.log("Search menu tabs not found; skipping Ignored tab.");
+      return;
+    }
+    // Already added (idempotent) — don't create a duplicate tab
+    if (tabsContainer.querySelector('a[href="#ignoreOpts"]')) return;
+
+    // Build the tab (li + anchor), mirroring the existing tabs' markup
+    let newLi = document.createElement('li');
+    newLi.setAttribute('role', 'tab');
+    newLi.tabIndex = -1;
+    newLi.className = 'ui-tabs-tab ui-state-default ui-tab ui-corner-left';
+    newLi.setAttribute('aria-controls', 'ignoreOpts');
+    newLi.setAttribute('aria-selected', 'false');
+    newLi.setAttribute('aria-expanded', 'false');
+
+    let newAnchor = document.createElement('a');
+    newAnchor.href = '#ignoreOpts';
+    newAnchor.className = 'ui-tabs-anchor';
+    newAnchor.textContent = `Ignored (${ignoredOnPage})`;
+    newAnchor.setAttribute('role', 'presentation');
+    newAnchor.tabIndex = -1;
+    newLi.appendChild(newAnchor);
+    tabList.appendChild(newLi); // "Advanced" is the last tab, so this lands below it
+
+    // Build the matching tab panel
+    let newPanel = document.createElement('div');
+    newPanel.id = 'ignoreOpts';
+    newPanel.setAttribute('role', 'tabpanel');
+    newPanel.className = 'ui-tabs-panel ui-corner-bottom ui-widget-content';
+    newPanel.style.display = 'none';
+    newPanel.setAttribute('aria-hidden', 'true');
+
+    let heading = document.createElement('h3');
+    heading.textContent = 'Ignored Torrents';
+    newPanel.appendChild(heading);
+
+    // Show/Hide ignored torrents toggle
+    var showHideSearchButton = document.createElement('h1');
+    showHideSearchButton.textContent = hideIgnoredSearch ? 'Show Ignored Torrents' : 'Remove Ignored Torrents';
+    showHideSearchButton.id = 'ignoredSearchToggle';
+    showHideSearchButton.classList.add('torFormButton');
+    showHideSearchButton.role = 'button';
+    showHideSearchButton.onclick = function () {
+      if (hideIgnoredSearch) {
+        hideIgnoredSearch = false;
+        showHideSearchButton.textContent = 'Remove Ignored Torrents';
+        GM_setValue('GM_HideIgnoredTorrents', hideIgnoredSearch);
+        window.location.reload();
+      } else {
+        hideIgnoredSearch = true;
+        showHideSearchButton.textContent = 'Show Ignored Torrents';
+        GM_setValue('GM_HideIgnoredTorrents', hideIgnoredSearch);
+        removeIgnoredSearchTorrents();
+      }
+    };
+    newPanel.appendChild(showHideSearchButton);
+
+    // Background color picker for ignored torrents
+    var colorLabel = document.createElement('div');
+    colorLabel.textContent = 'Set background color for ignored torrents';
+    colorLabel.style.marginTop = '8px';
+    colorLabel.style.marginBottom = '4px';
+    newPanel.appendChild(colorLabel);
+
+    var searchColorInput = document.createElement('input');
+    searchColorInput.classList.add('torFormButton');
+    searchColorInput.type = 'color';
+    searchColorInput.value = searchBG;
+    searchColorInput.id = 'mySearchBGColorInput';
+    searchColorInput.onchange = function () {
+      searchBG = searchColorInput.value;
+      GM_setValue('GM_IgnoredBG', searchBG);
+      let table = document.querySelector('table.newTorTable');
+      if (table) {
+        for (let row of table.querySelectorAll('tr.torrentInfo')) {
+          if (row.dataset.tid && listOfIgnoredTorrents.includes(row.dataset.tid)) {
+            row.style.backgroundColor = searchBG;
+          }
+        }
+      }
+    };
+    newPanel.appendChild(searchColorInput);
+
+    tabsContainer.appendChild(newPanel);
+
+    // Show our panel and mark our tab active
+    function openIgnoreTab() {
+      newLi.classList.add('ui-tabs-active', 'ui-state-active');
+      newLi.setAttribute('aria-selected', 'true');
+      newLi.setAttribute('aria-expanded', 'true');
+      newAnchor.tabIndex = 0;
+      newPanel.style.display = '';
+      newPanel.setAttribute('aria-hidden', 'false');
+    }
+
+    // Hide our panel and mark our tab inactive (collapsed)
+    function closeIgnoreTab() {
+      newLi.classList.remove('ui-tabs-active', 'ui-state-active');
+      newLi.setAttribute('aria-selected', 'false');
+      newLi.setAttribute('aria-expanded', 'false');
+      newAnchor.tabIndex = -1;
+      newPanel.style.display = 'none';
+      newPanel.setAttribute('aria-hidden', 'true');
+    }
+
+    // The widget doesn't manage our tab, so drive it ourselves. It's a
+    // collapsible tabs widget, so behave the same way: clicking our tab while
+    // it's open collapses it; otherwise open it. Before opening, let the widget
+    // collapse whatever real tab is currently active by synthetically clicking
+    // it — that keeps the widget's internal state in sync so returning to that
+    // tab opens it on the first click (rather than needing a second click).
+    newAnchor.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (newLi.classList.contains('ui-tabs-active')) {
+        closeIgnoreTab();
+        return;
+      }
+      let activeRealAnchor = tabList.querySelector('li.ui-tabs-tab.ui-tabs-active > a');
+      if (activeRealAnchor && activeRealAnchor !== newAnchor) {
+        activeRealAnchor.click(); // widget collapses its active tab/panel
+      }
+      openIgnoreTab();
+    });
+
+    // When one of the widget's own tabs is clicked, collapse our tab/panel so
+    // it doesn't remain visible alongside the newly selected panel
+    tabList.querySelectorAll('li.ui-tabs-tab > a').forEach(a => {
+      if (a === newAnchor) return;
+      a.addEventListener('click', function () {
+        if (newLi.classList.contains('ui-tabs-active')) closeIgnoreTab();
+      });
+    });
+  }
+
+  // Adds the thumbs up/down icons to the search result rows (tr.torrentInfo).
+  // The torrent id comes from the row's data-tid attribute and the icon goes in
+  // the action cell (children[3], same column as the browse page). Ignored rows
+  // are removed when hideIgnoredSearch is true.
+  function addSearchRemoveButtons() {
+    let table = document.querySelector('table.newTorTable');
+    if (!table) return;
+    let rows = table.querySelectorAll('tr.torrentInfo');
+
+    // Recount from scratch each time this processes a (new) results table
+    ignoredOnPage = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      let id = rows[i].dataset.tid;
+      if (!id) continue;
+      let isIgnored = listOfIgnoredTorrents.includes(id);
+      if (isIgnored) ignoredOnPage += 1;
+      if (isIgnored && hideIgnoredSearch) {
+        ignoredSearch += 1;
+        rows[i].remove();
+      } else {
+        let actionCell = rows[i].children[3];
+        if (!actionCell) continue;
+        if (actionCell.querySelector('img[src*="thumbs"]')) continue; // already added
+        let newImg = document.createElement("img");
+        if (isIgnored) {
+          rows[i].style.backgroundColor = searchBG;
+          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+        } else {
+          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+        }
+        newImg.onclick = function () {
+          ignoreSearchTorrent(this, this.closest('tr').dataset.tid);
+        };
+        newImg.style.cursor = "pointer";
+        newImg.style.width = "18px";
+        newImg.style.height = "18px";
+        actionCell.appendChild(newImg);
+      }
+    }
+    if (ignoredSearch > 0 && searchSpan) {
+      searchSpan.textContent = ` ${ignoredSearch} Ignored Torrents. `;
+    }
+    updateIgnoredTabTitle();
+  }
+
+  // Updates the left-menu "Ignored" tab title to show how many ignored torrents
+  // are on the current page, e.g. "Ignored (3)".
+  function updateIgnoredTabTitle() {
+    let anchor = document.querySelector('#torSearch a[href="#ignoreOpts"]');
+    if (anchor) anchor.textContent = `Ignored (${ignoredOnPage})`;
+  }
+
+  // Toggles a search result row's ignored state (see ignoreTorrent for the
+  // browse-page equivalent). Uses the shared ignore list so a torrent ignored
+  // here is also ignored on the browse and detail pages.
+  function ignoreSearchTorrent(target, id) {
+    let row = target.closest('tr');
+    if (target.src.includes("thumbs_down_icon")) {
+      listOfIgnoredTorrents.push(id);
+      GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
+      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+      if (row) row.style.backgroundColor = searchBG;
+      ignoredOnPage += 1;
+      if (hideIgnoredSearch && row) {
+        ignoredSearch += 1;
+        row.remove();
+        if (searchSpan) searchSpan.textContent = ` ${ignoredSearch} Ignored Torrents. `;
+      }
+    } else {
+      listOfIgnoredTorrents = listOfIgnoredTorrents.filter((item) => item !== id);
+      GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
+      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+      if (row) row.style.backgroundColor = "";
+      ignoredOnPage -= 1;
+    }
+    updateIgnoredTabTitle();
+  }
+
+  // Removes the ignored rows from the current search results table
+  function removeIgnoredSearchTorrents() {
+    let table = document.querySelector('table.newTorTable');
+    if (!table) return;
+    let rows = table.querySelectorAll('tr.torrentInfo');
+    for (let i = 0; i < rows.length; i++) {
+      let id = rows[i].dataset.tid;
+      if (id && listOfIgnoredTorrents.includes(id)) {
+        ignoredSearch += 1;
+        rows[i].remove();
+      }
+    }
+    if (ignoredSearch > 0 && searchSpan) {
+      searchSpan.textContent = ` ${ignoredSearch} Ignored Torrents. `;
+    }
+  }
+
+  // Adds "Ignore All" / "Unignore All" buttons to the search page mass actions
+  function addSearchMassActionButtons() {
+    let el = document.querySelector("div#massActions");
+    if (!el) return;
+    // Already added (idempotent) — don't create duplicate buttons
+    if (el.querySelector("button.ignoreMassAction")) return;
+
+    var ignoreAllButton = document.createElement("button");
+    ignoreAllButton.textContent = "Ignore All";
+    ignoreAllButton.classList.add("torFormButton", "ignoreMassAction");
+    ignoreAllButton.onclick = function () {
+      let table = document.querySelector("table.newTorTable");
+      if (!table) return;
+      let rows = table.querySelectorAll('tr.torrentInfo');
+      for (let i = rows.length - 1; i > -1; i--) {
+        let id = rows[i].dataset.tid;
+        let icon = rows[i].children[3] ? rows[i].children[3].querySelector('img[src*="thumbs"]') : null;
+        if (id && icon && !listOfIgnoredTorrents.includes(id)) {
+          ignoreSearchTorrent(icon, id);
+        }
+      }
+    };
+
+    var unIgnoreAllButton = document.createElement("button");
+    unIgnoreAllButton.textContent = "Unignore All";
+    unIgnoreAllButton.classList.add("torFormButton", "ignoreMassAction");
+    unIgnoreAllButton.onclick = function () {
+      let table = document.querySelector("table.newTorTable");
+      if (!table) return;
+      let rows = table.querySelectorAll('tr.torrentInfo');
+      for (let i = rows.length - 1; i > -1; i--) {
+        let id = rows[i].dataset.tid;
+        let icon = rows[i].children[3] ? rows[i].children[3].querySelector('img[src*="thumbs"]') : null;
+        if (id && icon && listOfIgnoredTorrents.includes(id)) {
+          ignoreSearchTorrent(icon, id);
+        }
+      }
+    };
+
+    el.appendChild(document.createElement("br"));
+    el.appendChild(ignoreAllButton);
+    el.appendChild(document.createElement("br"));
+    el.appendChild(unIgnoreAllButton);
   }
 
   if (DEBUG > 0) console.log("Ignore Torrents script done.");
