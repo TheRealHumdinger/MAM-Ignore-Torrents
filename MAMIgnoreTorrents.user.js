@@ -7,7 +7,7 @@
 // @match        https://www.myanonamouse.net/tor/search.php*
 // @match        https://www.myanonamouse.net/t/*
 // @match        https://www.myanonamouse.net/tor/requests2.php*
-// @version      0.7.3
+// @version      0.7.4
 // @icon https://cdn.myanonamouse.net/imagebucket/204586/MouseyIcon.png
 // @homepage     https://www.myanonamouse.net
 // @license      MIT
@@ -362,6 +362,7 @@
   // If thumbs up, the torrent is removed from the list of ignored torrents and the icon is changed to thumbs down
   function ignoreTorrent(target, id) {
     if (target.src.includes("thumbs_down_icon")) {
+      listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents.push(id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
@@ -371,6 +372,7 @@
         target.parentElement.parentElement.remove();
       }
     } else {
+      listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents = listOfIgnoredTorrents.filter((item) => item !== id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
@@ -479,6 +481,7 @@
   // If thumbs up, the request is removed from the list of ignored requests and the icon is changed to thumbs down
   function ignoreRequest(target, id, row) {
     if (target.src.includes("thumbs_down_icon")) {
+      listOfIgnoredRequests = GM_getValue("GM_IgnoredRequests", []);
       listOfIgnoredRequests.push(id);
       GM_setValue("GM_IgnoredRequests", listOfIgnoredRequests);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
@@ -489,6 +492,7 @@
         requestSpan.textContent = ` ${ignoredRequests} Ignored Requests. `;
       }
     } else {
+      listOfIgnoredRequests = GM_getValue("GM_IgnoredRequests", []);
       listOfIgnoredRequests = listOfIgnoredRequests.filter((item) => item !== id);
       GM_setValue("GM_IgnoredRequests", listOfIgnoredRequests);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
@@ -802,6 +806,7 @@
   function ignoreSearchTorrent(target, id) {
     let row = target.closest('tr');
     if (target.src.includes("thumbs_down_icon")) {
+      listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents.push(id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
@@ -813,6 +818,7 @@
         if (searchSpan) searchSpan.textContent = ` ${ignoredSearch} Ignored Torrents. `;
       }
     } else {
+      listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents = listOfIgnoredTorrents.filter((item) => item !== id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
       target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
