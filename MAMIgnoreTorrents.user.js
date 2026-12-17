@@ -7,8 +7,8 @@
 // @match        https://www.myanonamouse.net/tor/search.php*
 // @match        https://www.myanonamouse.net/t/*
 // @match        https://www.myanonamouse.net/tor/requests2.php*
-// @version      0.7.4
-// @icon https://cdn.myanonamouse.net/imagebucket/204586/MouseyIcon.png
+// @version      0.7.5
+// @icon https://cdn.myanonamouse.net/imagebucket/Humdinger/MouseyIcon.png
 // @homepage     https://www.myanonamouse.net
 // @license      MIT
 // @grant        GM_getValue
@@ -23,6 +23,8 @@
   if (DEBUG > 0) console.log("Starting Ignored Torrents script");
   var listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
   var listOfIgnoredRequests = GM_getValue("GM_IgnoredRequests", []);
+  var thumbsUpIcon = "https://cdn.myanonamouse.net/imagebucket/Humdinger/12008_thumbs_up_icon.png"
+  var thumbsDownIcon = "https://cdn.myanonamouse.net/imagebucket/Humdinger/12014_thumbs_down_icon.png"
 
 // Check if the script is running on the requests page
   if (window.location.href.includes("/tor/requests2.php")) {
@@ -297,9 +299,9 @@
 
     let newImg = document.createElement("img");
     if (listOfIgnoredTorrents.includes(torrentId)) {
-      newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+      newImg.src = thumbsUpIcon;
     } else {
-      newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+      newImg.src = thumbsDownIcon;
     }
     newImg.onclick = function () {
       ignoreTorrent(this, torrentId);
@@ -365,7 +367,7 @@
       listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents.push(id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+      target.src = thumbsUpIcon;
       target.parentElement.parentElement.style.backgroundColor = ignoredBG;
       if (hideIgnoredTorrents) {
         ignored += 1;
@@ -375,7 +377,7 @@
       listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents = listOfIgnoredTorrents.filter((item) => item !== id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+      target.src = thumbsDownIcon;
       target.parentElement.parentElement.style.backgroundColor = "";
     }
   }
@@ -395,9 +397,9 @@
         let newImg = document.createElement("img");
         if (listOfIgnoredTorrents.includes(rows[i].id.substring(4))) {
           rows[i].style.backgroundColor = ignoredBG;
-          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+          newImg.src = thumbsUpIcon;
         } else {
-          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+          newImg.src = thumbsDownIcon;
         }
         newImg.onclick = function () {
           console.log(this.parentElement.parentElement.id.substring(4));
@@ -451,9 +453,9 @@
           let newImg = document.createElement("img");
           if (listOfIgnoredRequests.includes(requestId)) {
             rows[i].style.backgroundColor = ignoredRequestsBG;
-            newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+            newImg.src = thumbsUpIcon;
           } else {
-            newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+            newImg.src = thumbsDownIcon;
           }
           newImg.onclick = function () {
             ignoreRequest(this, requestId, rows[i]);
@@ -484,7 +486,7 @@
       listOfIgnoredRequests = GM_getValue("GM_IgnoredRequests", []);
       listOfIgnoredRequests.push(id);
       GM_setValue("GM_IgnoredRequests", listOfIgnoredRequests);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+      target.src = thumbsUpIcon;
       row.style.backgroundColor = ignoredRequestsBG;
       if (hideIgnoredRequests) {
         ignoredRequests += 1;
@@ -495,7 +497,7 @@
       listOfIgnoredRequests = GM_getValue("GM_IgnoredRequests", []);
       listOfIgnoredRequests = listOfIgnoredRequests.filter((item) => item !== id);
       GM_setValue("GM_IgnoredRequests", listOfIgnoredRequests);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+      target.src = thumbsDownIcon;
       row.style.backgroundColor = "";
     }
   }
@@ -774,9 +776,9 @@
         let newImg = document.createElement("img");
         if (isIgnored) {
           rows[i].style.backgroundColor = searchBG;
-          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+          newImg.src = thumbsUpIcon;
         } else {
-          newImg.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+          newImg.src = thumbsDownIcon;
         }
         newImg.onclick = function () {
           ignoreSearchTorrent(this, this.closest('tr').dataset.tid);
@@ -809,7 +811,7 @@
       listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents.push(id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12008_thumbs_up_icon.png";
+      target.src = thumbsUpIcon;
       if (row) row.style.backgroundColor = searchBG;
       ignoredOnPage += 1;
       if (hideIgnoredSearch && row) {
@@ -821,7 +823,7 @@
       listOfIgnoredTorrents = GM_getValue("GM_IgnoredTorrents", []);
       listOfIgnoredTorrents = listOfIgnoredTorrents.filter((item) => item !== id);
       GM_setValue("GM_IgnoredTorrents", listOfIgnoredTorrents);
-      target.src = "https://cdn.myanonamouse.net/imagebucket/204586/12014_thumbs_down_icon.png";
+      target.src = thumbsDownIcon;
       if (row) row.style.backgroundColor = "";
       ignoredOnPage -= 1;
     }
